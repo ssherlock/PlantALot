@@ -1,52 +1,94 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { goto } from '$app/navigation';
   import { session } from '#lib/session.js';
-  import { enqueue } from '#lib/storage.js';
+  import { plantOrgans } from '#lib/api.js';
+  import { addPhotoLocation, readPhotoLocation, validLocation } from '#lib/photo-location.js';
+  import { enqueue, getQueueItem } from '#lib/storage.js';
   import { queueChanged, syncQueue } from '#lib/queue.js';
 
   let video = $state(null);
   let stream = $state(null);
+  let videoReady = $state(false);
   let image = $state('');
-  let latitude = $state(null);
-  let longitude = $state(null);
+  let step = $state('review');
+  let destroyed = false;
+  let locationRequest = Promise.resolve();
+  let fileInput;
+  let organDialog = $state(null);
+  let deviceLocation = $state(null);
+  let photoLocation = $state(null);
+  let locationPending = $state(false);
+  let photoPending = $state(false);
+  let requestId = 0;
   let locationStatus = $state('Location has not been requested.');
   let error = $state('');
   let message = $state('');
-  let busy = $state(false);
   let facing = $state('environment');
   const maxDimension = Number(import.meta.env.VITE_PHOTO_MAX_DIMENSION || 1600);
   const quality = Number(import.meta.env.VITE_PHOTO_QUALITY || 0.8);
   const maxBytes = Number(import.meta.env.VITE_PHOTO_MAX_BYTES || 2000000);
 
-  function locate() {
+  function updateLocationStatus() {
+    if (photoLocation) locationStatus = 'Location from the uploaded photo will be used.';
+    else if (locationPending) locationStatus = 'Requesting location...';
+    else if (deviceLocation) locationStatus = 'Device location will be added to the photo.';
+    else locationStatus = 'Location unavailable. The API may reject this photo without coordinates.';
+  }
+
+  function locate(id) {
+    deviceLocation = null;
+    locationPending = true;
     locationStatus = 'Requesting location...';
-    if (!navigator.geolocation) { locationStatus = 'Location unavailable.'; return; }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        latitude = position.coords.latitude;
-        longitude = position.coords.longitude;
-        locationStatus = 'Location recorded.';
-      },
-      () => { latitude = null; longitude = null; locationStatus = 'Location unavailable; the photo can still be queued.'; },
-      { timeout: 10000, maximumAge: 60000 }
-    );
+    locationRequest = new Promise((resolve) => {
+      const finish = (location) => {
+        if (id === requestId) {
+          deviceLocation = location;
+          locationPending = false;
+          updateLocationStatus();
+        }
+        resolve();
+      };
+      if (!navigator.geolocation) { finish(null); return; }
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const location = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+          finish(validLocation(location) ? location : null);
+        },
+        () => finish(null),
+        { timeout: 10000, maximumAge: 60000 }
+      );
+    });
   }
 
   function stopCamera() {
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
+    videoReady = false;
+  }
+
+  function resetPhoto() {
+    image = '';
+    photoLocation = null;
+    photoPending = false;
+    fileInput.value = '';
   }
 
   async function startCamera() {
-    error = '';
     stopCamera();
-    locate();
+    const id = ++requestId;
+    resetPhoto();
+    locate(id);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access is unavailable. Use an image file instead.');
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
+      const newStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
+      if (id !== requestId) { newStream.getTracks().forEach((track) => track.stop()); return; }
+      stream = newStream;
       video.srcObject = stream;
       await video.play();
-    } catch (e) { stopCamera(); error = `Could not start camera: ${e.message}`; }
+    } catch (e) {
+      if (id === requestId) { stopCamera(); error = `Could not start camera: ${e.message}`; }
+    }
   }
 
   function encode(source, width, height) {
@@ -67,66 +109,151 @@
     const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
     if ((encoded.length / 4) * 3 - padding > maxBytes) throw new Error('The compressed photo is too large. Choose a smaller image.');
     image = data;
+    step = 'review';
   }
 
+  // The stream stays open during review and closes once the photo is accepted or discarded.
   function capture() {
-    try { encode(video, video.videoWidth, video.videoHeight); stopCamera(); }
-    catch (e) { error = e.message; }
+    try {
+      encode(video, video.videoWidth, video.videoHeight);
+      error = '';
+      locate(++requestId);
+    } catch (e) { error = e.message; }
+  }
+
+  function discard() {
+    error = '';
+    startCamera();
+  }
+
+  async function accept() {
+    stopCamera();
+    step = 'organ';
+    await tick();
+    organDialog?.querySelector('button')?.focus();
+  }
+
+  function switchCamera() {
+    facing = facing === 'environment' ? 'user' : 'environment';
+    error = '';
+    startCamera();
   }
 
   async function chooseFile(event) {
     const file = event.currentTarget.files?.[0];
     if (!file) return;
+    const id = ++requestId;
     error = '';
-    locate();
+    message = '';
+    stopCamera();
+    image = '';
+    photoLocation = null;
+    photoPending = true;
+    locate(id);
     const url = URL.createObjectURL(file);
     try {
       const photo = new Image();
       photo.src = url;
-      await photo.decode();
+      const [location] = await Promise.all([readPhotoLocation(file), photo.decode()]);
+      if (id !== requestId) return;
+      photoLocation = location;
+      updateLocationStatus();
       encode(photo, photo.naturalWidth, photo.naturalHeight);
-    } catch (e) { error = `Could not read the image: ${e.message}`; }
-    finally { URL.revokeObjectURL(url); }
+    } catch (e) {
+      if (id === requestId) {
+        await startCamera();
+        error = `Could not read the image or its GPS metadata: ${e.message}`;
+      }
+    } finally {
+      URL.revokeObjectURL(url);
+      if (id === requestId) photoPending = false;
+    }
   }
 
-  async function submit() {
+  async function submit(organ) {
+    if (step === 'sending') return;
+    step = 'sending';
     error = '';
     message = '';
-    if (!image) { error = 'Choose or capture a photo first.'; return; }
-    busy = true;
+    const userId = String($session.userId);
+    const itemId = crypto.randomUUID();
+    let queued = false;
     try {
+      if (!photoLocation) await locationRequest;
+      if (destroyed) return;
+      const location = photoLocation || deviceLocation;
+      const processedImage = location ? addPhotoLocation(image, location) : image;
+      const encoded = processedImage.slice(processedImage.indexOf(',') + 1);
+      const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+      if ((encoded.length / 4) * 3 - padding > maxBytes) throw new Error('The photo with GPS metadata is too large. Choose a smaller image.');
       await enqueue({
-        id: crypto.randomUUID(), userId: String($session.userId), image: image.split(',')[1],
-        latitude, longitude, status: 'pending', createdAt: Date.now(), error: ''
+        id: itemId, userId, image: encoded, organ,
+        latitude: location?.latitude ?? null, longitude: location?.longitude ?? null,
+        status: 'pending', createdAt: Date.now(), error: ''
       });
-      image = '';
-      message = 'Photo queued. It will sync when online.';
+      queued = true;
       queueChanged();
       await syncQueue();
-    } catch (e) { error = `Could not queue or sync photo: ${e.message}`; }
-    finally { busy = false; }
+      const item = await getQueueItem(itemId);
+      if (destroyed) return;
+      if (item?.status === 'identified') { await goto(`/queue/${itemId}`); return; }
+      if (item?.status === 'failed') error = `Could not identify the plant: ${item.error}`;
+      else if (item?.status === 'pending') message = 'Photo queued. It will be identified when the connection returns.';
+      else message = 'Photo queued. Check the queue for its result.';
+    } catch (e) { error = `Could not queue or identify photo: ${e.message}`; }
+
+    if (destroyed) return;
+    step = 'review';
+    if (queued) await startCamera();
   }
 
-  onMount(() => () => stopCamera());
+  onMount(() => {
+    startCamera();
+    return () => { destroyed = true; requestId++; stopCamera(); };
+  });
 </script>
 <h1>Identify a plant</h1>
-<p>Take or choose a photo. We request your location to record where you found the plant; you can continue without it.</p>
 {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 {#if message}<p class="notice" role="status">{message} <a href="/queue">View queue</a></p>{/if}
 <p role="status">{locationStatus}</p>
-<div class="actions">
-  <button onclick={startCamera}>Start camera</button>
-  {#if stream}
-    <button onclick={() => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); }}>Switch camera</button>
-    <button onclick={capture}>Take photo</button>
-    <button onclick={stopCamera}>Stop camera</button>
-  {/if}
+<div hidden={!!image}>
+  <div class="photo-review" hidden={!stream}>
+    <video bind:this={video} autoplay playsinline muted onloadeddata={() => { videoReady = true; }}></video>
+    <div class="photo-overlay bottom">
+      <button class="shutter" aria-label="Take photo" onclick={capture} disabled={!videoReady}></button>
+      <button class="round switch" aria-label="Switch camera" onclick={switchCamera}>
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5" />
+        </svg>
+      </button>
+    </div>
+  </div>
+  <label for="photo">Or choose an image</label>
+  <input id="photo" bind:this={fileInput} type="file" accept="image/*" capture="environment" onchange={chooseFile} />
 </div>
-<video bind:this={video} autoplay playsinline muted hidden={!stream}></video>
-<label for="photo">Or choose an image</label>
-<input id="photo" type="file" accept="image/*" capture="environment" onchange={chooseFile} />
 {#if image}
-  <h2>Selected photo</h2>
-  <img class="preview" src={image} alt="Selected plant" />
-  <div class="actions"><button onclick={submit} disabled={busy || locationStatus === 'Requesting location...'}>{busy ? 'Queueing...' : 'Queue identification'}</button></div>
+  <div class="photo-review">
+    <img src={image} alt="Selected plant" />
+    {#if step === 'review'}
+      <div class="photo-overlay bottom">
+        <button class="round reject" aria-label="Discard photo" onclick={discard}>✕</button>
+        <button class="round" aria-label="Use photo" onclick={accept} disabled={photoPending}>✓</button>
+      </div>
+    {:else if step === 'organ'}
+      <div class="photo-overlay">
+        <div class="popup" role="dialog" tabindex="-1" aria-labelledby="organ-title" bind:this={organDialog}
+          onkeydown={(event) => { if (event.key === 'Escape') step = 'review'; }}>
+          <h2 id="organ-title">Which plant part is shown?</h2>
+          {#each plantOrgans as part}
+            <button onclick={() => submit(part)}>{part[0].toUpperCase() + part.slice(1)}</button>
+          {/each}
+          <button class="secondary" onclick={() => { step = 'review'; }}>Cancel</button>
+        </div>
+      </div>
+    {:else}
+      <div class="photo-overlay">
+        <p class="popup" role="status">{locationPending && !photoLocation ? 'Waiting for location...' : 'Identifying plant...'}</p>
+      </div>
+    {/if}
+  </div>
 {/if}

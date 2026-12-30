@@ -1,10 +1,17 @@
 const base = import.meta.env?.VITE_API_BASE || '/api';
 
+export const plantOrgans = ['leaf', 'flower', 'fruit', 'bark'];
+
 export class ApiError extends Error {
   constructor(message, status) {
     super(message);
     this.status = status;
   }
+}
+
+let unauthorizedHandler = () => {};
+export function onUnauthorized(handler) {
+  unauthorizedHandler = handler;
 }
 
 export async function request(path, { token, headers = {}, ...options } = {}) {
@@ -17,6 +24,7 @@ export async function request(path, { token, headers = {}, ...options } = {}) {
   } catch {
     throw new ApiError('Could not reach the API. Check your connection and server configuration.', 0);
   }
+  if (token && response.status === 401) unauthorizedHandler(token);
   const text = await response.text();
   let data;
   try {
@@ -42,11 +50,20 @@ export function register(name, email, password) {
 }
 
 export function identify(token, item) {
+  if (item.organ !== undefined && !plantOrgans.includes(item.organ)) {
+    throw new Error('Choose a valid plant part: leaf, flower, fruit, or bark.');
+  }
+  const body = {
+    image: item.image,
+    ...(item.organ !== undefined ? { organ: item.organ } : {}),
+    latitude: typeof item.latitude === 'number' && Number.isFinite(item.latitude) ? item.latitude : null,
+    longitude: typeof item.longitude === 'number' && Number.isFinite(item.longitude) ? item.longitude : null
+  };
   return request('/identify_plant', {
     method: 'POST',
     token,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: item.image, latitude: item.latitude, longitude: item.longitude })
+    body: JSON.stringify(body)
   });
 }
 
@@ -56,20 +73,43 @@ export function savePlant(token, payload) {
   });
 }
 
-export function plantPayload(result, userId) {
-  const suggestion = result?.suggestions?.[0];
-  const plant = suggestion?.plant;
-  if (result?.id == null || !plant?.name || !plant.url || !result.images?.[0]?.url ||
-      typeof result.sent !== 'number' || typeof suggestion.probability !== 'number') {
+const isMatch = (match) => typeof match?.plantName === 'string' && !!match.plantName &&
+  typeof match.probability === 'number' && Array.isArray(match.commonNames);
+
+export function identificationMatches(result) {
+  const matches = (Array.isArray(result?.results) ? result.results : []).filter(isMatch);
+  if (!matches.length) throw new Error('The identification service returned incomplete results.');
+  return matches.sort((a, b) => b.probability - a.probability);
+}
+
+export function plantPayload(result, userId, item) {
+  const match = result?.results?.[0];
+  if (!isMatch(match)) {
     throw new Error('The identification service returned incomplete results.');
   }
-  const date = new Date(result.sent * 1000);
-  if (Number.isNaN(date.getTime())) throw new Error('The identification service returned an invalid date.');
+  if (!item?.id || typeof item.image !== 'string' || !item.image) {
+    throw new Error('The identification queue item is missing the image or a stable plant identifier.');
+  }
+
+  // Saving happens after review, so use the time the photo was queued.
+  const now = new Date(item.createdAt ?? Date.now());
+  const dateTimeFound =
+    `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')} ` +
+    `${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}:${String(now.getUTCSeconds()).padStart(2, '0')}`;
+  const image = item.image.startsWith('data:image/')
+    ? item.image
+    : `data:image/jpeg;base64,${item.image}`;
+
   return {
-    userId: String(userId), plantId: String(result.id), plantName: String(plant.name),
-    imageUrl: String(result.images[0].url), latitude: result.latitude ?? null,
-    longitude: result.longitude ?? null, plantInfoUrl: String(plant.url),
-    dateTimeFound: date.toISOString().slice(0, 19).replace('T', ' '),
-    commonName: String(plant.common_name ?? ''), probability: suggestion.probability
+    userId: String(userId),
+    plantId: String(item.id),
+    image,
+    latitude: typeof item.latitude === 'number' && Number.isFinite(item.latitude) ? item.latitude : null,
+    longitude: typeof item.longitude === 'number' && Number.isFinite(item.longitude) ? item.longitude : null,
+    dateTimeFound,
+    probability: match.probability,
+    plantName: String(match.plantName),
+    plantInfoUrl: null,
+    commonName: String(match.commonNames.find((name) => typeof name === 'string' && name) ?? '')
   };
 }

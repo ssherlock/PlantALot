@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         '/api': {
-          target: env.API_PROXY_TARGET || 'http://api.sherlock.uk:5000',
+          target: env.API_PROXY_TARGET || 'https://api.sherlock.uk',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api/, '')
         }

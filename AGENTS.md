@@ -20,7 +20,7 @@ PlantAlot is a plant identification and gamification app. The current client is 
 
 ## Backend contract currently used
 
-The legacy client hard-codes `http://api.sherlock.uk:5000`. The active Python/Flask API uses an expiring JWT bearer token and has no refresh-token mechanism. The client uses these routes:
+The legacy client historically hard-coded `http://api.sherlock.uk:5000`; production API calls must use `https://api.sherlock.uk`. The active Python/Flask API uses an expiring JWT bearer token and has no refresh-token mechanism. The client uses these routes:
 
 | Route | Current use |
 | --- | --- |

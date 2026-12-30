@@ -1,8 +1,16 @@
 import { writable, get } from 'svelte/store';
-import { request, login as apiLogin } from './api.js';
+import { request, login as apiLogin, onUnauthorized } from './api.js';
 
 const key = 'plantalot-session';
 export const session = writable(null);
+export const sessionNotice = writable('');
+const expired = 'Your session expired. Please sign in again.';
+
+onUnauthorized((token) => {
+  if (get(session)?.token !== token) return;
+  signOut();
+  sessionNotice.set(expired);
+});
 
 export async function restoreSession() {
   const stored = localStorage.getItem(key);
@@ -13,7 +21,8 @@ export async function restoreSession() {
     if (!previous?.token || previous.userId == null) throw new Error('Invalid saved session');
   } catch {
     localStorage.removeItem(key);
-    throw new Error('The saved session was invalid. Please sign in again.');
+    sessionNotice.set('The saved session was invalid. Please sign in again.');
+    return;
   }
   try {
     const user = await request('/get_user_details', { token: previous.token });
@@ -24,7 +33,8 @@ export async function restoreSession() {
   } catch (error) {
     if (error.status === 401 || error.status === 403) {
       localStorage.removeItem(key);
-      throw new Error('Your session expired. Please sign in again.');
+      sessionNotice.set(expired);
+      return;
     }
     if (error.status === 0) {
       session.set({ ...previous, offline: true });
@@ -41,6 +51,7 @@ export async function signIn(email, password) {
   if (user?.userId == null || !user.name) throw new Error('The API returned invalid user details.');
   const current = { token: result.accessToken, userId: user.userId, name: user.name };
   localStorage.setItem(key, JSON.stringify(current));
+  sessionNotice.set('');
   session.set(current);
 }
 

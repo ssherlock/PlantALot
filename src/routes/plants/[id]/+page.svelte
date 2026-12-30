@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { session } from '#lib/session.js';
-  import { loadPlants, safeUrl } from '#lib/plants.js';
+  import { formatFound, loadPlants, safePlantImage, safeUrl } from '#lib/plants.js';
   let plant = $state(null);
   let loading = $state(true);
   let error = $state('');
@@ -23,11 +23,14 @@
 {:else if plant}
   {#if offline}<p class="notice">Showing saved plant details.</p>{/if}
   <h1>{plant.plantName}</h1>
-  {#if safeUrl(plant.imageUrl)}<img class="detail-image" src={safeUrl(plant.imageUrl)} alt={plant.plantName} />{/if}
+  {#if safePlantImage(plant)}<img class="detail-image" src={safePlantImage(plant)} alt={plant.plantName} />{/if}
   <p>Common name: {plant.commonName || 'Unknown'}</p>
   <p>Points: {plant.points ?? 0}</p>
   <p>Location: {plant.latitude ?? 'Unavailable'}, {plant.longitude ?? 'Unavailable'}</p>
-  <p>Found: {plant.dateTimeFound || 'Unknown'}</p>
+  <p>Found: {formatFound(plant)}</p>
   <p>Confidence: {plant.probability == null ? 'Unknown' : `${(Number(plant.probability) * 100).toFixed(1)}%`}</p>
   {#if safeUrl(plant.plantInfoUrl)}<p><a href={safeUrl(plant.plantInfoUrl)} target="_blank" rel="noopener noreferrer">More information</a></p>{/if}
+  {#if plant.plantName.trim()}
+    <p><a href="https://en.wikipedia.org/wiki/{encodeURIComponent(plant.plantName.trim().replace(/\s+/g, '_'))}" target="_blank" rel="noopener noreferrer">Find on Wikipedia</a></p>
+  {/if}
 {/if}

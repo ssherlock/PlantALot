@@ -35,7 +35,7 @@
   });
 </script>
 <h1>Photo queue</h1>
-<p>Pending photos sync automatically when online. Photos remain on this device for the original account after sign-out.</p>
+<p>Pending photos are identified automatically when online. Confirm a result to save it. Photos remain on this device for the original account after sign-out.</p>
 {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 {#if loading}<p role="status">Loading queue...</p>
 {:else if !items.length}<p>No queued photos.</p>
@@ -44,12 +44,15 @@
     {#each items as item}
       <article class="card">
         {#if item.image}<img src="data:image/jpeg;base64,{item.image}" alt="Queued plant" />{/if}
-        <h2>{item.status}</h2>
+        <h2>{item.status === 'identified' ? 'Ready to confirm' : item.status}</h2>
         <p>{new Date(item.createdAt).toLocaleString()}</p>
         {#if item.error}<p role="status">{item.error}</p>{/if}
         {#if item.status === 'identifying'}<p>Processing, or interrupted if no tab is syncing it.</p>{/if}
         <div class="actions">
-          {#if ['failed', 'auth-required', 'uncertain', 'identified', 'identifying', 'saving'].includes(item.status)}
+          {#if item.status === 'identified'}
+            <a class="button" href="/queue/{item.id}">View details</a>
+          {/if}
+          {#if ['failed', 'auth-required', 'uncertain', 'identifying', 'saving'].includes(item.status)}
             <button disabled={!!busy} onclick={() => retry(item)}>Retry</button>
           {/if}
           <button disabled={!!busy || item.status === 'identifying' || item.status === 'saving'} onclick={() => remove(item)}>Delete</button>

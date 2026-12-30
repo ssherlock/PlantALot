@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import { signIn, session } from '#lib/session.js';
   import { register } from '#lib/api.js';
-  import { unblockAuth } from '#lib/storage.js';
+  import { allQueue, unblockAuth } from '#lib/storage.js';
   import { syncQueue } from '#lib/queue.js';
 
   let registering = $state(false);
@@ -23,14 +23,16 @@
         await register(name, email, password);
       }
       await signIn(email, password);
+      let waiting;
       try {
         await unblockAuth($session.userId);
         await syncQueue();
+        waiting = (await allQueue($session.userId)).find((item) => item.status === 'identified');
       } catch (e) {
         await goto(`/queue?syncError=${encodeURIComponent(e.message)}`);
         return;
       }
-      await goto('/plants');
+      await goto(waiting ? `/queue/${waiting.id}` : '/plants');
     } catch (e) { error = e.message; }
     finally { busy = false; }
   }

@@ -28,6 +28,7 @@ async function transaction(store, mode, action) {
 export const getPlants = (userId) => transaction('plants', 'readonly', (store) => store.get(String(userId)));
 export const putPlants = (userId, plants) => transaction('plants', 'readwrite', (store) => store.put(plants, String(userId)));
 export const allQueue = async (userId) => (await transaction('queue', 'readonly', (store) => store.getAll())).filter((item) => item.userId === String(userId));
+export const getQueueItem = (id) => transaction('queue', 'readonly', (store) => store.get(id));
 export const putQueue = (item) => transaction('queue', 'readwrite', (store) => store.put(item));
 export const deleteQueue = (id) => transaction('queue', 'readwrite', (store) => store.delete(id));
 
