@@ -58,7 +58,7 @@
 </script>
 <p><a href="/queue">Back to photo queue</a></p>
 <h1>Plant details</h1>
-{#if error}<p class="notice error" role="alert">{error}</p>{/if}
+{#if error && !(item?.status === 'identified' && matches.length)}<p class="notice error" role="alert">{error}</p>{/if}
 {#if loading}<p role="status">Loading result...</p>
 {:else if !item}<p>Photo not found.</p>
 {:else if item.status === 'completed'}
@@ -103,7 +103,8 @@
   </fieldset>
   <p>Location: {item.latitude ?? 'Unavailable'}, {item.longitude ?? 'Unavailable'}</p>
   <p>Found: {new Date(item.createdAt).toLocaleString()}</p>
-  <div class="actions">
+  <div class="bottom-nav action-bar" role="group" aria-label="Save or discard">
+    {#if error}<p class="notice error" role="alert">{error}</p>{/if}
     <button onclick={save} disabled={busy}>{busy ? 'Saving...' : 'Save plant'}</button>
     <button class="secondary" onclick={discard} disabled={busy}>Discard</button>
   </div>

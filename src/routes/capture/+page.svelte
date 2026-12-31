@@ -242,8 +242,19 @@
 <p role="status">{locationStatus}</p>
 <div hidden={!!image}>
   <div class="actions">
-    <button onclick={openCamera}>Camera</button>
-    <button onclick={openFile}>Load a file</button>
+    <button class="icon-button" onclick={openCamera}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7h3l1.5-2h7L17 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
+        <circle cx="12" cy="13.5" r="3.5" />
+      </svg>
+      Camera
+    </button>
+    <button class="icon-button" onclick={openFile}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5" />
+      </svg>
+      Load a file
+    </button>
   </div>
   <div class="photo-review" hidden={!stream}>
     <video bind:this={video} autoplay playsinline muted onloadeddata={() => { videoReady = true; }}></video>
