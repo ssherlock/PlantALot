@@ -21,6 +21,6 @@
 {:else}
   <table>
     <thead><tr><th>Rank</th><th>Name</th><th>Points</th></tr></thead>
-    <tbody>{#each entries as entry}<tr><td>{entry.position}</td><td>{entry.name}{String(entry.user_id) === String($session.userId) ? ' (you)' : ''}</td><td>{entry.points}</td></tr>{/each}</tbody>
+    <tbody>{#each entries as entry}<tr><td>{entry.position}</td><td><a href="/leaderboard/{encodeURIComponent(entry.user_id)}">{entry.name}{String(entry.user_id) === String($session.userId) ? ' (you)' : ''}</a></td><td>{entry.points}</td></tr>{/each}</tbody>
   </table>
 {/if}

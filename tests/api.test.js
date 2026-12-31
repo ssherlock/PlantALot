@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { identificationMatches, identify, onUnauthorized, plantPayload, request } from '../src/lib/api.js';
+import { deletePlant, identificationMatches, identificationImages, identify, onUnauthorized, plantPayload, request } from '../src/lib/api.js';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -73,10 +73,31 @@ test('Swagger identification results become complete add_plant payloads', () => 
 });
 
 test('identification matches are complete and ranked by probability', () => {
-  const match = (plantName, probability) => ({ plantName, probability, commonNames: [] });
+  const match = (plantName, probability) => ({
+    plantName,
+    probability,
+    commonNames: [],
+    images: [{ url: 'https://example.com/plant.jpg', author: 'Example', license: 'CC BY', citation: 'Example citation' }]
+  });
   const matches = identificationMatches({ results: [match('Low', 0.1), { plantName: 'Broken' }, match('High', 0.8)] });
   assert.deepEqual(matches.map((m) => m.plantName), ['High', 'Low']);
+  assert.equal(matches[0].images[0].author, 'Example');
   assert.throws(() => identificationMatches({ results: [] }), /incomplete/);
+});
+
+test('identification images only accept safe HTTP URLs', () => {
+  assert.deepEqual(identificationImages({
+    images: [
+      { url: 'https://example.com/plant.jpg', author: 'Author', license: 'CC0', citation: 'Citation' },
+      { url: 'javascript:alert(1)' },
+      null
+    ]
+  }), [{
+    url: 'https://example.com/plant.jpg',
+    author: 'Author',
+    license: 'CC0',
+    citation: 'Citation'
+  }]);
 });
 
 test('a rejected token is reported so the session can be cleared', async () => {
@@ -91,4 +112,21 @@ test('a rejected token is reported so the session can be cleared', async () => {
 test('expired authenticated requests explain how to recover', async () => {
   globalThis.fetch = async () => new Response('{"msg":"expired"}', { status: 401 });
   await assert.rejects(request('/get_user_details', { token: 'token' }), /sign in again/i);
+});
+
+test('delete plant sends the authenticated plant ID', async () => {
+  let captured;
+  globalThis.fetch = async (url, options) => {
+    captured = { url, options };
+    return new Response('{}', { status: 200 });
+  };
+  await deletePlant('token', 'plant-123');
+  assert.equal(captured.url, '/api/delete_plant');
+  assert.equal(captured.options.method, 'DELETE');
+  assert.equal(captured.options.headers.Authorization, 'Bearer token');
+  assert.deepEqual(JSON.parse(captured.options.body), { plantId: 'plant-123' });
+});
+
+test('delete plant rejects a missing plant ID', () => {
+  assert.throws(() => deletePlant('token', '  '), /plant ID/i);
 });

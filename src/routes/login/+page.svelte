@@ -1,6 +1,6 @@
 <script>
   import { goto } from '$app/navigation';
-  import { signIn, session } from '#lib/session.js';
+  import { signIn, session, sessionNotice } from '#lib/session.js';
   import { register } from '#lib/api.js';
   import { allQueue, unblockAuth } from '#lib/storage.js';
   import { syncQueue } from '#lib/queue.js';
@@ -43,6 +43,7 @@
   <a href="/plants">Go to my plants</a>
 {:else}
   <h1>{registering ? 'Create account' : 'Sign in'}</h1>
+  {#if $sessionNotice}<p class="notice error" role="alert">{$sessionNotice}</p>{/if}
   {#if error}<p class="notice error" role="alert">{error}</p>{/if}
   <form onsubmit={submit}>
     {#if registering}

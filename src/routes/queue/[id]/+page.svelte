@@ -5,6 +5,7 @@
   import { session } from '#lib/session.js';
   import { deleteQueue, getQueueItem } from '#lib/storage.js';
   import { queueChanged, saveMatch } from '#lib/queue.js';
+  import { identificationImages } from '#lib/api.js';
 
   let item = $state(null);
   let selected = $state(0);
@@ -17,6 +18,8 @@
   const matches = $derived(item?.results ?? (item?.payload
     ? [{ plantName: item.payload.plantName, probability: item.payload.probability, commonNames: [item.payload.commonName] }]
     : []));
+  const selectedMatch = $derived(matches[selected] ?? null);
+  const relatedImages = $derived(identificationImages(selectedMatch));
 
   async function load() {
     const found = await getQueueItem(page.params.id);
@@ -67,14 +70,35 @@
   <fieldset disabled={busy}>
     <legend>{matches.length > 1 ? 'Choose the best match' : 'Match'}</legend>
     {#each matches as match, index}
-      <label class="card match">
-        <input type="radio" name="match" value={index} bind:group={selected} />
-        <span>
-          <strong>{match.plantName}</strong>
-          <span>{match.commonNames.filter(Boolean).join(', ') || 'No common name'}</span>
-          <span>Confidence: {(match.probability * 100).toFixed(1)}%</span>
-        </span>
-      </label>
+      {const images = $derived(identificationImages(match))}
+      <div class={['card', 'choice', { selected: selected === index }]}>
+        <label class="match">
+          <input type="radio" name="match" value={index} bind:group={selected} />
+          <span>
+            <strong>{match.plantName}</strong>
+            <span>{match.commonNames.filter(Boolean).join(', ') || 'No common name'}</span>
+            <span>Confidence: {(match.probability * 100).toFixed(1)}%</span>
+          </span>
+        </label>
+        {#if images.length}
+          <ul class="related-photos" aria-label="Photos of {match.plantName}">
+            {#each images as image}
+              <li>
+                <figure>
+                  <a href={image.url} target="_blank" rel="noopener noreferrer">
+                    <img src={image.url} alt={match.plantName} loading="lazy" referrerpolicy="no-referrer" />
+                  </a>
+                  <figcaption>
+                    {#if image.author}<span>Author: {image.author}</span>{/if}
+                    {#if image.license}<span>Licence: {image.license}</span>{/if}
+                    {#if image.citation}<span>{image.citation}</span>{/if}
+                  </figcaption>
+                </figure>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
     {/each}
   </fieldset>
   <p>Location: {item.latitude ?? 'Unavailable'}, {item.longitude ?? 'Unavailable'}</p>
@@ -84,3 +108,30 @@
     <button class="secondary" onclick={discard} disabled={busy}>Discard</button>
   </div>
 {/if}
+
+<style>
+  /* Fieldsets default to min-content width, which would stop the photo strip scrolling. */
+  fieldset { min-width: 0; }
+  .choice { margin-top: .75rem; }
+  .choice.selected { border-color: #285d3c; box-shadow: 0 0 0 2px #285d3c; }
+  .choice .match { margin: 0; }
+  .related-photos {
+    display: flex;
+    gap: .5rem;
+    margin: .75rem 0 0;
+    padding: 0 0 .35rem;
+    overflow-x: auto;
+    list-style: none;
+  }
+  .related-photos li { flex: 0 0 9rem; }
+  .related-photos figure { margin: 0; }
+  .related-photos a { display: block; }
+  .related-photos img { height: 7rem; }
+  .related-photos figcaption {
+    display: flex;
+    flex-direction: column;
+    margin-top: .25rem;
+    font-size: .7rem;
+    line-height: 1.3;
+  }
+</style>

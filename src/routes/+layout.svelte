@@ -16,6 +16,12 @@
 
   const showBottomNav = $derived(!!$session && page.route.id !== '/capture' && page.route.id !== '/queue/[id]');
 
+  $effect(() => {
+    if (ready && !$session && $sessionNotice && page.url.pathname !== '/login') {
+      goto('/login', { replace: true }).catch((e) => { error = `Could not open sign in: ${e.message}`; });
+    }
+  });
+
   afterNavigate(({ type }) => {
     menuOpen = false;
     if (type !== 'enter') error = '';
@@ -108,10 +114,15 @@
   {/if}
 </header>
 <main class={showBottomNav ? 'with-bottom-nav' : undefined}>
-  {#if $sessionNotice}<p class="notice error" role="alert">{$sessionNotice}</p>{/if}
   {#if error}<p class="notice error" role="alert">{error}</p>{/if}
   {#if !ready}
     <p role="status">Restoring session...</p>
+  {:else if !$session && $sessionNotice && page.url.pathname !== '/login'}
+    {#if error}
+      <a class="button" href="/login">Sign in</a>
+    {:else}
+      <p role="status">Opening sign in...</p>
+    {/if}
   {:else if !$session && page.url.pathname !== '/login'}
     <h1>Welcome to PlantAlot</h1>
     <p>Sign in to discover and collect plants.</p>
@@ -136,7 +147,7 @@
       </svg>
       <span>Identify</span>
     </a>
-    <a href="/leaderboard" aria-current={page.url.pathname === '/leaderboard' ? 'page' : undefined}>
+    <a href="/leaderboard" aria-current={page.url.pathname.startsWith('/leaderboard') ? 'page' : undefined}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M8 4h8v3c0 3-1.6 5-4 5S8 10 8 7V4ZM8 6H5v1c0 2 1.2 3 3.5 3M16 6h3v1c0 2-1.2 3-3.5 3M12 12v4M9 19h6M10 16h4l1 3H9l1-3ZM6 21h12" />
       </svg>

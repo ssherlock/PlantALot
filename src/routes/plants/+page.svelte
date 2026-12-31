@@ -43,36 +43,3 @@
     </div>
   {:else if !error}<p>No plants yet. <a href="/capture">Identify your first plant.</a></p>{/if}
 {/if}
-
-<style>
-  .plant-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
-    gap: .6rem;
-  }
-  .plant-card {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-    min-width: 0;
-    padding: .65rem;
-    border: 1px solid #d5e0d4;
-    border-radius: .5rem;
-    background: white;
-    color: inherit;
-    text-decoration: none;
-    box-shadow: 0 1px 2px #20332622;
-  }
-  .plant-card:hover { background: #f8fbf7; }
-  .plant-image {
-    flex: none;
-    width: 3.75rem;
-    height: 3.75rem;
-    border-radius: .35rem;
-    background: #e3eedb;
-    object-fit: cover;
-  }
-  .plant-info { min-width: 0; overflow-wrap: anywhere; }
-  .plant-info h2 { margin: 0; font-size: 1rem; }
-  .plant-info p { margin: 0; font-size: .85rem; }
-</style>

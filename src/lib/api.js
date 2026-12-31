@@ -73,13 +73,52 @@ export function savePlant(token, payload) {
   });
 }
 
+export function deletePlant(token, plantId) {
+  if (typeof plantId !== 'string' || !plantId.trim()) {
+    throw new Error('A valid plant ID is required.');
+  }
+  return request('/delete_plant', {
+    method: 'DELETE',
+    token,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ plantId })
+  });
+}
+
+const safeImageUrl = (url) => {
+  try {
+    const parsed = new URL(url);
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : null;
+  } catch {
+    return null;
+  }
+};
+
 const isMatch = (match) => typeof match?.plantName === 'string' && !!match.plantName &&
   typeof match.probability === 'number' && Array.isArray(match.commonNames);
+
+export function identificationImages(match) {
+  if (!Array.isArray(match?.images)) return [];
+  return match.images
+    .map((image) => {
+      const url = safeImageUrl(image?.url);
+      if (!url) return null;
+      return {
+        url,
+        author: typeof image.author === 'string' ? image.author : null,
+        license: typeof image.license === 'string' ? image.license : null,
+        citation: typeof image.citation === 'string' ? image.citation : null
+      };
+    })
+    .filter(Boolean);
+}
 
 export function identificationMatches(result) {
   const matches = (Array.isArray(result?.results) ? result.results : []).filter(isMatch);
   if (!matches.length) throw new Error('The identification service returned incomplete results.');
-  return matches.sort((a, b) => b.probability - a.probability);
+  return matches
+    .map((match) => ({ ...match, images: identificationImages(match) }))
+    .sort((a, b) => b.probability - a.probability);
 }
 
 export function plantPayload(result, userId, item) {

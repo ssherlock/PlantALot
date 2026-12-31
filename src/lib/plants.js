@@ -1,4 +1,4 @@
-import { request } from './api.js';
+import { deletePlant, request } from './api.js';
 import { getPlants, putPlants } from './storage.js';
 
 // The API stores UTC; values without a timezone must not be read as local time.
@@ -13,6 +13,37 @@ export const newestFirst = (plants) => [...plants].sort((a, b) => foundTime(b) -
 export function formatFound(plant) {
   const time = foundTime(plant);
   return time ? new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Unknown';
+}
+
+export function formatFoundDate(plant) {
+  const time = foundTime(plant);
+  return time ? new Date(time).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Unknown';
+}
+
+// Another user's plants: keep only what may be shown, never coordinates.
+// Photos can carry GPS metadata, so pass them through withoutMetadata before display.
+export async function loadUserPlants(token, userId) {
+  const query = new URLSearchParams({ userId: btoa(String(userId)) });
+  const data = await request(`/get_user_plants?${query}`, { token });
+  if (!data || typeof data !== 'object') throw new Error('The API returned an invalid plant list.');
+  return newestFirst(Object.values(data))
+    .filter((plant) => typeof plant?.plantName === 'string')
+    .map(({ plantName, commonName, dateTimeFound, image }) =>
+      // Legacy imageUrl photos are left out: their metadata cannot be removed here.
+      ({ plantName, commonName, dateTimeFound, image: safePlantImage({ image }) }));
+}
+
+// Redrawing on a canvas keeps the pixels and drops EXIF, XMP and other metadata.
+export async function withoutMetadata(source, maxDimension = 800) {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
 }
 
 export async function loadPlants(session) {
@@ -49,4 +80,15 @@ export function safePlantImage(plant) {
     return plant.image;
   }
   return safeUrl(plant?.imageUrl);
+}
+
+export async function deleteSavedPlant(session, plantId) {
+  if (!session?.token || session.userId == null) {
+    throw new Error('Please sign in again before deleting this plant.');
+  }
+  await deletePlant(session.token, plantId);
+  const cached = await getPlants(session.userId);
+  if (cached) {
+    await putPlants(session.userId, cached.filter((plant) => String(plant.plantId) !== String(plantId)));
+  }
 }

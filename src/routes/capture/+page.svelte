@@ -13,6 +13,7 @@
   let image = $state('');
   let step = $state('review');
   let destroyed = false;
+  let fromCamera = false;
   let locationRequest = Promise.resolve();
   let fileInput;
   let organDialog = $state(null);
@@ -71,7 +72,28 @@
     image = '';
     photoLocation = null;
     photoPending = false;
+    if (fileInput) fileInput.value = '';
+  }
+
+  // Back to the Camera / Load a file choice.
+  function reset() {
+    requestId++;
+    stopCamera();
+    resetPhoto();
+    deviceLocation = null;
+    locationPending = false;
+    locationStatus = 'Location has not been requested.';
+  }
+
+  function openCamera() {
+    error = '';
+    message = '';
+    startCamera();
+  }
+
+  function openFile() {
     fileInput.value = '';
+    fileInput.click();
   }
 
   async function startCamera() {
@@ -116,6 +138,7 @@
   function capture() {
     try {
       encode(video, video.videoWidth, video.videoHeight);
+      fromCamera = true;
       error = '';
       locate(++requestId);
     } catch (e) { error = e.message; }
@@ -123,7 +146,8 @@
 
   function discard() {
     error = '';
-    startCamera();
+    if (fromCamera) startCamera();
+    else reset();
   }
 
   async function accept() {
@@ -146,6 +170,7 @@
     error = '';
     message = '';
     stopCamera();
+    fromCamera = false;
     image = '';
     photoLocation = null;
     photoPending = true;
@@ -161,8 +186,8 @@
       encode(photo, photo.naturalWidth, photo.naturalHeight);
     } catch (e) {
       if (id === requestId) {
-        await startCamera();
-        error = `Could not read the image or its GPS metadata: ${e.message}`;
+        reset();
+        error = `Could not load ${file.name || 'the image'}: ${e.message}`;
       }
     } finally {
       URL.revokeObjectURL(url);
@@ -204,19 +229,22 @@
 
     if (destroyed) return;
     step = 'review';
-    if (queued) await startCamera();
+    if (!queued) return;
+    if (fromCamera) await startCamera();
+    else reset();
   }
 
-  onMount(() => {
-    startCamera();
-    return () => { destroyed = true; requestId++; stopCamera(); };
-  });
+  onMount(() => () => { destroyed = true; requestId++; stopCamera(); });
 </script>
 <h1>Identify a plant</h1>
 {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 {#if message}<p class="notice" role="status">{message} <a href="/queue">View queue</a></p>{/if}
 <p role="status">{locationStatus}</p>
 <div hidden={!!image}>
+  <div class="actions">
+    <button onclick={openCamera}>Camera</button>
+    <button onclick={openFile}>Load a file</button>
+  </div>
   <div class="photo-review" hidden={!stream}>
     <video bind:this={video} autoplay playsinline muted onloadeddata={() => { videoReady = true; }}></video>
     <div class="photo-overlay bottom">
@@ -228,8 +256,8 @@
       </button>
     </div>
   </div>
-  <label for="photo">Or choose an image</label>
-  <input id="photo" bind:this={fileInput} type="file" accept="image/*" capture="environment" onchange={chooseFile} />
+  <!-- The non-image type makes Android open the file browser; its photo picker removes GPS data. -->
+  <input bind:this={fileInput} type="file" accept="image/*,application/octet-stream" onchange={chooseFile} hidden />
 </div>
 {#if image}
   <div class="photo-review">

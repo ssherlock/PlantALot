@@ -28,6 +28,7 @@ a { color: #1d5e36; }
 button, .button, input, select { font: inherit; }
 button, .button { border: 0; border-radius: .35rem; background: #285d3c; color: white; padding: .6rem .9rem; cursor: pointer; display: inline-block; text-decoration: none; }
 button:disabled { opacity: .6; cursor: not-allowed; }
+.danger-button { background: #a62b2b; }
 input, select { width: 100%; padding: .6rem; border: 1px solid #718b79; border-radius: .3rem; }
 label { display: block; font-weight: 600; margin: .8rem 0 .25rem; }
 form { max-width: 480px; }
@@ -59,3 +60,17 @@ legend { font-weight: 700; }
 .match { display: flex; gap: .75rem; align-items: flex-start; font-weight: 400; cursor: pointer; }
 .match input { width: auto; margin-top: .35rem; }
 .match span span { display: block; }
+.plant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); align-items: start; gap: .6rem; }
+.plant-card { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .65rem; border: 1px solid #d5e0d4; border-radius: .5rem; background: white; color: inherit; text-decoration: none; box-shadow: 0 1px 2px #20332622; }
+a.plant-card:hover, .plant-card summary:hover { background: #f8fbf7; }
+.plant-image { flex: none; width: 3.75rem; height: 3.75rem; border-radius: .35rem; background: #e3eedb; object-fit: cover; }
+.plant-info { min-width: 0; overflow-wrap: anywhere; }
+.plant-info h2 { margin: 0; font-size: 1rem; }
+.plant-info p { margin: 0; font-size: .85rem; }
+details.plant-card { display: block; padding: 0; overflow: hidden; }
+.plant-card summary { display: flex; align-items: center; gap: .75rem; padding: .65rem; cursor: pointer; list-style: none; }
+.plant-card summary::-webkit-details-marker { display: none; }
+.plant-card summary::after { content: '▾'; margin-left: auto; font-size: 1.25rem; color: #285d3c; }
+.plant-card[open] summary::after { content: '▴'; }
+.plant-card summary:focus-visible { outline-offset: -3px; }
+.plant-card .detail-image { width: 100%; max-height: 70vh; padding: 0 .65rem .65rem; }

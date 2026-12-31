@@ -7,10 +7,13 @@ export function validLocation(location) {
 }
 
 export async function readPhotoLocation(file) {
-  const location = await exifr.gps(file);
-  if (!location) return null;
-  if (!validLocation(location)) throw new Error('The photo contains invalid GPS coordinates.');
-  return { latitude: location.latitude, longitude: location.longitude };
+  // Missing, blanked or damaged GPS data must not stop the photo being used.
+  try {
+    const location = await exifr.gps(file);
+    return validLocation(location) ? { latitude: location.latitude, longitude: location.longitude } : null;
+  } catch {
+    return null;
+  }
 }
 
 function degreesMinutesSeconds(value) {
